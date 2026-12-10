@@ -1,7 +1,7 @@
 import os
 
 import requests
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 DOCKER = os.environ.get("DOCKER_API_URL", "http://127.0.0.1:2375")
 ETIQUETTE = "adminapi.managed"
@@ -26,6 +26,18 @@ def vers_contrat(c):
         "state": c["State"],
     }
 
+def lire_conteneur_gere(identifiant):
+    """Renvoie le détail Docker du conteneur, ou lève 404 s'il est inconnu ou non géré."""
+    reponse = session.get(f"{DOCKER}/containers/{identifiant}/json", timeout=TIMEOUT)
+    if reponse.status_code == 404:
+        raise HTTPException(status_code=404, detail="Conteneur inconnu")
+    reponse.raise_for_status()
+    detail = reponse.json()
+
+    labels = detail["Config"]["Labels"] or {}     # Labels peut valoir None
+    if labels.get(ETIQUETTE) != "true":
+        raise HTTPException(status_code=404, detail="Conteneur inconnu")
+    return detail
 
 @app.get("/health", tags=["supervision"], summary="Vérifie que l'API répond")
 def sante():
@@ -44,3 +56,13 @@ def lister():
     )
     reponse.raise_for_status()
     return [vers_contrat(c) for c in reponse.json()]
+
+@app.get("/containers/{identifiant}", tags=["conteneurs"], summary="Détail d'un conteneur géré")
+def lire(identifiant: str):
+    detail = lire_conteneur_gere(identifiant)
+    return {
+        "id": detail["Id"],
+        "name": detail["Name"].lstrip("/"),
+        "image": detail["Config"]["Image"],
+        "state": detail["State"]["Status"],
+    }
