@@ -1,7 +1,7 @@
 import os
 
 import requests
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from typing import Literal
 from pydantic import BaseModel, Field
 
@@ -22,7 +22,6 @@ app = FastAPI(
                 "et répercute leur état dans NetBox.",
     version="1.0.0",
 )
-
 
 def vers_contrat(c):
     """Transforme un conteneur de la liste Docker au format du contrat."""
@@ -110,3 +109,12 @@ def lire(identifiant: str):
         "image": detail["Config"]["Image"],
         "state": detail["State"]["Status"],
     }
+
+@app.delete("/containers/{identifiant}", status_code=204, tags=["conteneurs"], summary="Supprime un conteneur")
+def supprimer(identifiant: str):
+    detail = lire_conteneur_gere(identifiant)          # 404 si inconnu ou non géré
+    session.delete(
+        f"{DOCKER}/containers/{detail['Id']}", params={"force": "true"}, timeout=30
+    ).raise_for_status()
+    return Response(status_code=204)
+
