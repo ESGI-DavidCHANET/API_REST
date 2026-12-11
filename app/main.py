@@ -74,6 +74,7 @@ def arreter(identifiant: str, role: str = Depends(exiger_admin)):
     if reponse.status_code == 304:
         raise HTTPException(status_code=409, detail="Conteneur déjà arrêté")
     reponse.raise_for_status()
+    netbox_client.changer_statut_vm(detail["Name"].lstrip("/"), "offline")
     return lire(detail["Id"], role)
 
 @app.post("/containers/{identifiant}/start", tags=["conteneurs"], summary="Démarre un conteneur arrêté")
@@ -83,6 +84,7 @@ def demarrer(identifiant: str, role: str = Depends(exiger_admin)):
     if reponse.status_code == 304:
         raise HTTPException(status_code=409, detail="Conteneur déjà démarré")
     reponse.raise_for_status()
+    netbox_client.changer_statut_vm(detail["Name"].lstrip("/"), "active")
     return lire(detail["Id"], role)
 
 @app.get("/health", tags=["supervision"], summary="Vérifie que l'API répond")

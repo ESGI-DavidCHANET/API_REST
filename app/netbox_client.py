@@ -27,7 +27,16 @@ def creer_vm(nom):
     verifier(netbox.post(f"{N}/virtual-machines/", timeout=TIMEOUT,
                          json={"name": nom, "cluster": id_cluster(), "status": "active"}))
 
+def trouver_vm(nom):
+    """Identifiant de la machine virtuelle, ou None si elle n'existe pas."""
+    trouvee = verifier(netbox.get(f"{N}/virtual-machines/", timeout=TIMEOUT,
+                                  params={"name": nom, "cluster_id": id_cluster()})).json()["results"]
+    return trouvee[0]["id"] if trouvee else None
 
+def changer_statut_vm(nom, statut):
+    id_vm = trouver_vm(nom)
+    if id_vm is not None:
+        verifier(netbox.patch(f"{N}/virtual-machines/{id_vm}/", json={"status": statut}, timeout=TIMEOUT))
 
 
 
