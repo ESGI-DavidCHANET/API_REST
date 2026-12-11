@@ -38,6 +38,9 @@ def changer_statut_vm(nom, statut):
     if id_vm is not None:
         verifier(netbox.patch(f"{N}/virtual-machines/{id_vm}/", json={"status": statut}, timeout=TIMEOUT))
 
-
+def supprimer_vm(nom):
+    id_vm = trouver_vm(nom)
+    if id_vm is not None:
+        verifier(netbox.delete(f"{N}/virtual-machines/{id_vm}/", timeout=TIMEOUT))
 
 

@@ -121,5 +121,6 @@ def supprimer(identifiant: str, role: str = Depends(exiger_admin)):
     session.delete(
         f"{DOCKER}/containers/{detail['Id']}", params={"force": "true"}, timeout=30
     ).raise_for_status()
+    netbox_client.supprimer_vm(detail["Name"].lstrip("/"))
     return Response(status_code=204)
 
