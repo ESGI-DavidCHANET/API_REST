@@ -1,7 +1,8 @@
 import os
 
 import requests
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Response
+from app.securite import exiger_admin, exiger_lecture
 from typing import Literal
 from pydantic import BaseModel, Field
 
@@ -46,7 +47,7 @@ def lire_conteneur_gere(identifiant):
     return detail
 
 @app.post("/containers", status_code=201, tags=["conteneurs"], summary="Crée et démarre un conteneur")
-def creer(conteneur: ConteneurACreer):
+def creer(conteneur: ConteneurACreer, role: str = Depends(exiger_admin)):
     reponse = session.post(
         f"{DOCKER}/containers/create",
         params={"name": conteneur.name},
@@ -60,27 +61,27 @@ def creer(conteneur: ConteneurACreer):
 
     session.post(f"{DOCKER}/containers/{identifiant}/start", timeout=TIMEOUT).raise_for_status()
 
-    return lire(identifiant)
+    return lire(identifiant, role)
 
 @app.post("/containers/{identifiant}/stop", tags=["conteneurs"], summary="Arrête un conteneur")
-def arreter(identifiant: str):
-    detail = lire_conteneur_gere(identifiant)          # 404 si inconnu ou non géré
+def arreter(identifiant: str, role: str = Depends(exiger_admin)):
+    detail = lire_conteneur_gere(identifiant)
     reponse = session.post(
         f"{DOCKER}/containers/{detail['Id']}/stop", params={"t": 2}, timeout=30
     )
-    if reponse.status_code == 304:                     # Docker : déjà arrêté
+    if reponse.status_code == 304:
         raise HTTPException(status_code=409, detail="Conteneur déjà arrêté")
     reponse.raise_for_status()
-    return lire(detail["Id"])
+    return lire(detail["Id"], role)
 
 @app.post("/containers/{identifiant}/start", tags=["conteneurs"], summary="Démarre un conteneur arrêté")
-def demarrer(identifiant: str):
-    detail = lire_conteneur_gere(identifiant)          # 404 si inconnu ou non géré
+def demarrer(identifiant: str, role: str = Depends(exiger_admin)):
+    detail = lire_conteneur_gere(identifiant)
     reponse = session.post(f"{DOCKER}/containers/{detail['Id']}/start", timeout=TIMEOUT)
-    if reponse.status_code == 304:                     # Docker : déjà démarré
+    if reponse.status_code == 304:
         raise HTTPException(status_code=409, detail="Conteneur déjà démarré")
     reponse.raise_for_status()
-    return lire(detail["Id"])
+    return lire(detail["Id"], role)
 
 @app.get("/health", tags=["supervision"], summary="Vérifie que l'API répond")
 def sante():
@@ -88,12 +89,12 @@ def sante():
 
 
 @app.get("/containers", tags=["conteneurs"], summary="Liste les conteneurs gérés")
-def lister():
+def lister(role: str = Depends(exiger_lecture)):
     reponse = session.get(
         f"{DOCKER}/containers/json",
         params={
-            "all": "true",                                    # aussi les conteneurs arrêtés
-            "filters": f'{{"label": ["{ETIQUETTE}=true"]}}',  # seulement les étiquetés
+            "all": "true",
+            "filters": f'{{"label": ["{ETIQUETTE}=true"]}}',
         },
         timeout=TIMEOUT,
     )
@@ -101,7 +102,7 @@ def lister():
     return [vers_contrat(c) for c in reponse.json()]
 
 @app.get("/containers/{identifiant}", tags=["conteneurs"], summary="Détail d'un conteneur géré")
-def lire(identifiant: str):
+def lire(identifiant: str, role: str = Depends(exiger_lecture)):
     detail = lire_conteneur_gere(identifiant)
     return {
         "id": detail["Id"],
@@ -111,8 +112,8 @@ def lire(identifiant: str):
     }
 
 @app.delete("/containers/{identifiant}", status_code=204, tags=["conteneurs"], summary="Supprime un conteneur")
-def supprimer(identifiant: str):
-    detail = lire_conteneur_gere(identifiant)          # 404 si inconnu ou non géré
+def supprimer(identifiant: str, role: str = Depends(exiger_admin)):
+    detail = lire_conteneur_gere(identifiant)
     session.delete(
         f"{DOCKER}/containers/{detail['Id']}", params={"force": "true"}, timeout=30
     ).raise_for_status()
