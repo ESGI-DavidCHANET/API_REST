@@ -16,6 +16,11 @@ class ConteneurACreer(BaseModel):
     name: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$", examples=["web1"])
     image: Literal["nginx:alpine", "redis:alpine", "httpd:alpine"]
 
+class Alerte(BaseModel):
+    """Corps attendu par POST /webhooks/alerts."""
+    alert: Literal["container_down"]
+    container: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$", examples=["web2"])
+
 session = requests.Session()
 
 app = FastAPI(
