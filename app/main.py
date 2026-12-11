@@ -2,10 +2,17 @@ import os
 
 import requests
 from fastapi import FastAPI, HTTPException
+from typing import Literal
+from pydantic import BaseModel, Field
 
 DOCKER = os.environ.get("DOCKER_API_URL", "http://127.0.0.1:2375")
 ETIQUETTE = "adminapi.managed"
 TIMEOUT = 10
+
+class ConteneurACreer(BaseModel):
+    """Corps attendu par POST /containers."""
+    name: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$", examples=["web1"])
+    image: Literal["nginx:alpine", "redis:alpine", "httpd:alpine"]
 
 session = requests.Session()
 
@@ -38,6 +45,23 @@ def lire_conteneur_gere(identifiant):
     if labels.get(ETIQUETTE) != "true":
         raise HTTPException(status_code=404, detail="Conteneur inconnu")
     return detail
+
+@app.post("/containers", status_code=201, tags=["conteneurs"], summary="Crée et démarre un conteneur")
+def creer(conteneur: ConteneurACreer):
+    reponse = session.post(
+        f"{DOCKER}/containers/create",
+        params={"name": conteneur.name},
+        json={"Image": conteneur.image, "Labels": {ETIQUETTE: "true"}},
+        timeout=TIMEOUT,
+    )
+    if reponse.status_code == 409:
+        raise HTTPException(status_code=409, detail="Nom déjà pris")
+    reponse.raise_for_status()
+    identifiant = reponse.json()["Id"]
+
+    session.post(f"{DOCKER}/containers/{identifiant}/start", timeout=TIMEOUT).raise_for_status()
+
+    return lire(identifiant)
 
 @app.get("/health", tags=["supervision"], summary="Vérifie que l'API répond")
 def sante():
