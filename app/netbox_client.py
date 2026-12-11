@@ -22,3 +22,13 @@ def id_cluster():
     """Identifiant du cluster docker-local."""
     reponse = verifier(netbox.get(f"{N}/clusters/", params={"name": "docker-local"}, timeout=TIMEOUT))
     return reponse.json()["results"][0]["id"]
+
+def creer_vm(nom):
+    verifier(netbox.post(f"{N}/virtual-machines/", timeout=TIMEOUT,
+                         json={"name": nom, "cluster": id_cluster(), "status": "active"}))
+
+
+
+
+
+

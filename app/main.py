@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from app.securite import exiger_admin, exiger_lecture
 from typing import Literal
 from pydantic import BaseModel, Field
+from app import netbox_client
 
 DOCKER = os.environ.get("DOCKER_API_URL", "http://127.0.0.1:2375")
 ETIQUETTE = "adminapi.managed"
@@ -60,6 +61,7 @@ def creer(conteneur: ConteneurACreer, role: str = Depends(exiger_admin)):
     identifiant = reponse.json()["Id"]
 
     session.post(f"{DOCKER}/containers/{identifiant}/start", timeout=TIMEOUT).raise_for_status()
+    netbox_client.creer_vm(conteneur.name)
 
     return lire(identifiant, role)
 
