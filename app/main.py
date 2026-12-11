@@ -1,8 +1,8 @@
 import os
 
 import requests
-from fastapi import Depends, FastAPI, HTTPException, Response
-from app.securite import exiger_admin, exiger_lecture
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from app.securite import exiger_admin, exiger_lecture, verifier_secret_webhook
 from typing import Literal
 from pydantic import BaseModel, Field
 from app import netbox_client
@@ -129,3 +129,6 @@ def supprimer(identifiant: str, role: str = Depends(exiger_admin)):
     netbox_client.supprimer_vm(detail["Name"].lstrip("/"))
     return Response(status_code=204)
 
+@app.post("/webhooks/alerts", status_code=202, tags=["webhooks"], summary="Reçoit une alerte et redémarre le conteneur visé")
+def recevoir_alerte(alerte: Alerte, x_webhook_secret: str | None = Header(default=None)):
+    verifier_secret_webhook(x_webhook_secret)

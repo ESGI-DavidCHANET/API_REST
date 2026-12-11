@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 API_TOKEN_ADMIN = os.environ["API_TOKEN_ADMIN"]
 API_TOKEN_READER = os.environ["API_TOKEN_READER"]
+WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"]
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -30,3 +31,8 @@ def exiger_admin(token=Depends(bearer)) -> str:
     if role != "admin":
         raise HTTPException(status_code=403, detail="Action réservée au rôle admin")
     return role
+
+def verifier_secret_webhook(recu: str | None):
+    if recu is None or not secrets.compare_digest(recu.encode(), WEBHOOK_SECRET.encode()):
+        raise HTTPException(status_code=401, detail="Secret de webhook absent ou faux")
+
