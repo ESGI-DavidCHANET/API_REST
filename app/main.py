@@ -63,6 +63,26 @@ def creer(conteneur: ConteneurACreer):
 
     return lire(identifiant)
 
+@app.post("/containers/{identifiant}/stop", tags=["conteneurs"], summary="Arrête un conteneur")
+def arreter(identifiant: str):
+    detail = lire_conteneur_gere(identifiant)          # 404 si inconnu ou non géré
+    reponse = session.post(
+        f"{DOCKER}/containers/{detail['Id']}/stop", params={"t": 2}, timeout=30
+    )
+    if reponse.status_code == 304:                     # Docker : déjà arrêté
+        raise HTTPException(status_code=409, detail="Conteneur déjà arrêté")
+    reponse.raise_for_status()
+    return lire(detail["Id"])
+
+@app.post("/containers/{identifiant}/start", tags=["conteneurs"], summary="Démarre un conteneur arrêté")
+def demarrer(identifiant: str):
+    detail = lire_conteneur_gere(identifiant)          # 404 si inconnu ou non géré
+    reponse = session.post(f"{DOCKER}/containers/{detail['Id']}/start", timeout=TIMEOUT)
+    if reponse.status_code == 304:                     # Docker : déjà démarré
+        raise HTTPException(status_code=409, detail="Conteneur déjà démarré")
+    reponse.raise_for_status()
+    return lire(detail["Id"])
+
 @app.get("/health", tags=["supervision"], summary="Vérifie que l'API répond")
 def sante():
     return {"status": "ok"}
