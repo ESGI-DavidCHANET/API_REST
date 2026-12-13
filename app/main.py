@@ -132,3 +132,11 @@ def supprimer(identifiant: str, role: str = Depends(exiger_admin)):
 @app.post("/webhooks/alerts", status_code=202, tags=["webhooks"], summary="Reçoit une alerte et redémarre le conteneur visé")
 def recevoir_alerte(alerte: Alerte, x_webhook_secret: str | None = Header(default=None)):
     verifier_secret_webhook(x_webhook_secret)
+    detail = lire_conteneur_gere(alerte.container)
+
+    if detail["State"]["Running"]:
+        return {"action": "aucune"}
+
+    session.post(f"{DOCKER}/containers/{detail['Id']}/start", timeout=TIMEOUT).raise_for_status()
+    netbox_client.changer_statut_vm(alerte.container, "active")
+    return {"action": "redemarre"}
