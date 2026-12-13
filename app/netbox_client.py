@@ -11,6 +11,10 @@ TIMEOUT = 10
 netbox = requests.Session()
 netbox.headers.update({"Authorization": f"Bearer {NETBOX_TOKEN}", "Accept": "application/json"})
 
+# Docker et NetBox : deux écritures, pas de transaction entre les deux.
+# Attitude choisie : SIGNALER. Si NetBox échoue, on répond 502 et on laisse
+# l'incohérence (le conteneur, lui, a bien été créé / arrêté / supprimé).
+
 def verifier(reponse):
     """Lève 502 si NetBox a refusé l'écriture."""
     if not reponse.ok:
