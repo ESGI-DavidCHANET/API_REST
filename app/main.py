@@ -2,6 +2,7 @@ import os
 
 import requests
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi.responses import PlainTextResponse
 from app.securite import exiger_admin, exiger_lecture, verifier_secret_webhook
 from typing import Literal
 from pydantic import BaseModel, Field
@@ -119,6 +120,31 @@ def lire(identifiant: str, role: str = Depends(exiger_lecture)):
         "image": detail["Config"]["Image"],
         "state": detail["State"]["Status"],
     }
+
+@app.get(
+    "/metrics",
+    response_class=PlainTextResponse,
+    tags=["supervision"],
+    summary="Expose les métriques au format Prometheus",
+)
+def metriques():
+    compte = {"running": 0, "exited": 0}
+    for c in lister(role=None):
+        etat = c["state"]
+        compte[etat] = compte.get(etat, 0) + 1
+
+    lignes = [
+        "# HELP adminapi_containers Nombre de conteneurs gérés, par état",
+        "# TYPE adminapi_containers gauge",
+    ]
+    for etat, n in compte.items():
+        lignes.append(f'adminapi_containers{{state="{etat}"}} {n}')
+
+    lignes += [
+        "# HELP adminapi_remediations_total Redémarrages déclenchés par le webhook",
+        "# TYPE adminapi_remediations_total counter",
+    ]
+    return "\n".join(lignes) + "\n"
 
 @app.delete("/containers/{identifiant}", status_code=204, tags=["conteneurs"], summary="Supprime un conteneur")
 def supprimer(identifiant: str, role: str = Depends(exiger_admin)):
