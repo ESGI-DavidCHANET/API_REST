@@ -87,8 +87,8 @@ services:
 # Dans le réseau de compose, les services se joignent par leur nom, pas par localhost.
 
   api:
-    build: ..
-    env_file: ../.env
+    build: .
+    env_file: .env
     environment:
       DOCKER_API_URL: http://docker-api:2375
       NETBOX_URL: http://netbox:8080
