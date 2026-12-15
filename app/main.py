@@ -23,6 +23,7 @@ class Alerte(BaseModel):
     container: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$", examples=["web2"])
 
 session = requests.Session()
+remediations = 0
 
 app = FastAPI(
     title="API d'administration de conteneurs",
@@ -143,6 +144,7 @@ def metriques():
     lignes += [
         "# HELP adminapi_remediations_total Redémarrages déclenchés par le webhook",
         "# TYPE adminapi_remediations_total counter",
+        f"adminapi_remediations_total {remediations}",
     ]
     return "\n".join(lignes) + "\n"
 
@@ -157,6 +159,7 @@ def supprimer(identifiant: str, role: str = Depends(exiger_admin)):
 
 @app.post("/webhooks/alerts", status_code=202, tags=["webhooks"], summary="Reçoit une alerte et redémarre le conteneur visé")
 def recevoir_alerte(alerte: Alerte, x_webhook_secret: str | None = Header(default=None)):
+    global remediations
     verifier_secret_webhook(x_webhook_secret)
     detail = lire_conteneur_gere(alerte.container)
 
@@ -164,5 +167,6 @@ def recevoir_alerte(alerte: Alerte, x_webhook_secret: str | None = Header(defaul
         return {"action": "aucune"}
 
     session.post(f"{DOCKER}/containers/{detail['Id']}/start", timeout=TIMEOUT).raise_for_status()
+    remediations += 1
     netbox_client.changer_statut_vm(alerte.container, "active")
     return {"action": "redemarre"}
