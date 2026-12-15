@@ -11,6 +11,16 @@ from app import netbox_client
 DOCKER = os.environ.get("DOCKER_API_URL", "http://127.0.0.1:2375")
 ETIQUETTE = "adminapi.managed"
 TIMEOUT = 10
+ERREURS = {
+    401: {"description": "Token ou secret absent ou inconnu"},
+    403: {"description": "Action réservée au token admin"},
+    404: {"description": "Conteneur inconnu ou non géré par l'API"},
+    409: {"description": "Conflit avec l'état actuel du conteneur"},
+}
+
+def erreurs(*codes):
+    """Sélectionne les réponses d'erreur à documenter pour une route."""
+    return {code: ERREURS[code] for code in codes}
 
 class ConteneurACreer(BaseModel):
     """Corps attendu par POST /containers."""
@@ -54,7 +64,7 @@ def lire_conteneur_gere(identifiant):
         raise HTTPException(status_code=404, detail="Conteneur inconnu")
     return detail
 
-@app.post("/containers", status_code=201, tags=["conteneurs"], summary="Crée et démarre un conteneur")
+@app.post("/containers", status_code=201, tags=["conteneurs"], summary="Crée et démarre un conteneur", responses=erreurs(401, 403, 409))
 def creer(conteneur: ConteneurACreer, role: str = Depends(exiger_admin)):
     reponse = session.post(
         f"{DOCKER}/containers/create",
@@ -72,7 +82,7 @@ def creer(conteneur: ConteneurACreer, role: str = Depends(exiger_admin)):
 
     return lire(identifiant, role)
 
-@app.post("/containers/{identifiant}/stop", tags=["conteneurs"], summary="Arrête un conteneur")
+@app.post("/containers/{identifiant}/stop", tags=["conteneurs"], summary="Arrête un conteneur", responses=erreurs(401, 403, 404, 409))
 def arreter(identifiant: str, role: str = Depends(exiger_admin)):
     detail = lire_conteneur_gere(identifiant)
     reponse = session.post(
@@ -84,7 +94,7 @@ def arreter(identifiant: str, role: str = Depends(exiger_admin)):
     netbox_client.changer_statut_vm(detail["Name"].lstrip("/"), "offline")
     return lire(detail["Id"], role)
 
-@app.post("/containers/{identifiant}/start", tags=["conteneurs"], summary="Démarre un conteneur arrêté")
+@app.post("/containers/{identifiant}/start", tags=["conteneurs"], summary="Démarre un conteneur arrêté", responses=erreurs(401, 403, 404, 409))
 def demarrer(identifiant: str, role: str = Depends(exiger_admin)):
     detail = lire_conteneur_gere(identifiant)
     reponse = session.post(f"{DOCKER}/containers/{detail['Id']}/start", timeout=TIMEOUT)
@@ -99,7 +109,7 @@ def sante():
     return {"status": "ok"}
 
 
-@app.get("/containers", tags=["conteneurs"], summary="Liste les conteneurs gérés")
+@app.get("/containers", tags=["conteneurs"], summary="Liste les conteneurs gérés", responses=erreurs(401))
 def lister(role: str = Depends(exiger_lecture)):
     reponse = session.get(
         f"{DOCKER}/containers/json",
@@ -112,7 +122,7 @@ def lister(role: str = Depends(exiger_lecture)):
     reponse.raise_for_status()
     return [vers_contrat(c) for c in reponse.json()]
 
-@app.get("/containers/{identifiant}", tags=["conteneurs"], summary="Détail d'un conteneur géré")
+@app.get("/containers/{identifiant}", tags=["conteneurs"], summary="Détail d'un conteneur géré", responses=erreurs(401, 404))
 def lire(identifiant: str, role: str = Depends(exiger_lecture)):
     detail = lire_conteneur_gere(identifiant)
     return {
@@ -148,7 +158,7 @@ def metriques():
     ]
     return "\n".join(lignes) + "\n"
 
-@app.delete("/containers/{identifiant}", status_code=204, tags=["conteneurs"], summary="Supprime un conteneur")
+@app.delete("/containers/{identifiant}", status_code=204, tags=["conteneurs"], summary="Supprime un conteneur", responses=erreurs(401, 403, 404))
 def supprimer(identifiant: str, role: str = Depends(exiger_admin)):
     detail = lire_conteneur_gere(identifiant)
     session.delete(
@@ -157,7 +167,7 @@ def supprimer(identifiant: str, role: str = Depends(exiger_admin)):
     netbox_client.supprimer_vm(detail["Name"].lstrip("/"))
     return Response(status_code=204)
 
-@app.post("/webhooks/alerts", status_code=202, tags=["webhooks"], summary="Reçoit une alerte et redémarre le conteneur visé")
+@app.post("/webhooks/alerts", status_code=202, tags=["webhooks"], summary="Reçoit une alerte et redémarre le conteneur visé", responses=erreurs(401, 404))
 def recevoir_alerte(alerte: Alerte, x_webhook_secret: str | None = Header(default=None)):
     global remediations
     verifier_secret_webhook(x_webhook_secret)
